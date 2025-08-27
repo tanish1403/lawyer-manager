@@ -1,0 +1,103 @@
+name: Deploy Next.js to EC2
+
+on:
+  push:
+    branches:
+      - non-existent
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    permissions:
+      id-token: write  # ✅ Required for OIDC authentication
+      contents: read 
+
+    steps:
+    - name: Checkout Code
+      uses: actions/checkout@v4
+
+    - name: Configure AWS credentials
+      uses: aws-actions/configure-aws-credentials@v2
+      with:
+        role-to-assume: arn:aws:iam::772162467973:role/GitHubActionsRole
+        aws-region: us-east-2
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: 18
+        cache: 'npm'
+        cache-dependency-path: frontend/package-lock.json  # ✅ Cache dependencies properly
+
+    - name: Set up SSH Key
+      run: |
+        mkdir -p ~/.ssh
+        echo "${{ secrets.EC2_SSH_PRIVATE_KEY }}" | base64 --decode > ~/.ssh/id_rsa
+        chmod 600 ~/.ssh/id_rsa
+        eval "$(ssh-agent -s)"
+        ssh-add ~/.ssh/id_rsa
+
+    - name: Debug SSH Connection
+      run: |
+        ssh -vvv -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no ubuntu@${{ secrets.EC2_HOST }} "echo SSH connection successful"
+
+    - name: Install Dependencies & Build Next.js
+      working-directory: frontend  # ✅ Ensures npm commands run in the correct directory
+      run: |
+        npm install 
+        npm run build
+
+    - name: Prepare Files for Deployment
+      run: |
+        mkdir -p deploy
+        rsync -av --progress frontend/ deploy/ \
+        --exclude=".git" \
+        --exclude="node_modules" \
+        --exclude=".next/cache"
+    
+    - name: Deploy Files to EC2
+      uses: appleboy/scp-action@master
+      with:
+        host: ${{ secrets.EC2_PUBLIC_IP }}
+        username: ${{ secrets.EC2_USER }}
+        key: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
+        source: "deploy/*"
+        target: "/home/ubuntu/app/frontend"
+        rm: true  # ✅ Remove old files
+        strip_components: 1  # ✅ Flatten the directory structure
+      
+
+
+    # - name: Set up SSH Key
+    #   run: |
+    #     mkdir -p ~/.ssh
+    #     echo "${{ secrets.EC2_SSH_PRIVATE_KEY }}" | tr -d '\r' > ~/.ssh/id_rsa
+    #     chmod 600 ~/.ssh/id_rsa
+
+    # - name: Deploy Files to EC2
+    #   uses: appleboy/scp-action@master
+    #   with:
+    #     host: ${{ secrets.EC2_HOST }}
+    #     username: ${{ secrets.EC2_USER }}
+    #     key: ${{ secrets.EC2_SSH_PRIVATE_KEY }}
+    #     source: "./frontend/*"
+    #     target: "/home/ubuntu/app/frontend"
+    #     rm: true  # ✅ Remove deleted files from the target
+    #     strip_components: 1  # ✅ Flatten the directory structure
+    #     exclude: ".git,node_modules,.next/cache,.github"
+
+    # - name: Build and Restart App on EC2
+    #   env:
+    #     EC2_HOST: ${{ secrets.EC2_HOST }}
+    #     EC2_USER: ${{ secrets.EC2_USER }}
+    #   run: |
+    #     ssh -i ~/.ssh/id_rsa -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null $EC2_USER@$EC2_HOST << 'EOF'
+    #       set -e  # ✅ Stop execution if any command fails
+    #       cd /home/ubuntu/app/frontend  # ✅ Ensure commands run inside the frontend folder
+    #       npm install
+    #       npm run build
+    #       pm2 reload nextjs || pm2 start npm --name "nextjs" -- run start
+    #       pm2 save
+    #       sudo systemctl restart nginx
+    #     EOF

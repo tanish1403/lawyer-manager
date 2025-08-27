@@ -1,0 +1,96 @@
+/* Custom styles for DayPilot Calendar */
+.calendar-container .calendar_default_event_inner {
+  background: var(--primary-color);
+  color: white;
+  border: none;
+  border-radius: 4px;
+  font-size: 14px;
+  padding: 4px 8px;
+}
+
+.calendar-container .calendar_default_cell_business {
+  background: var(--calendar-background);
+}
+
+.calendar-container .calendar_default_rowheader_inner,
+.calendar-container .calendar_default_cornerright_inner {
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
+.calendar-container .calendar_default_divider,
+.calendar-container .calendar_default_splitter {
+  background-color: var(--border);
+}
+
+.calendar-container .calendar_default_event_bar {
+  top: 0;
+  left: 0;
+  height: 4px;
+  background-color: rgba(0, 0, 0, 0.2);
+}
+
+.calendar-container .calendar_default_main {
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  overflow: auto;
+  max-height: 100%;
+}
+
+.calendar-container .calendar_default_timeheader_cell_inner {
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
+.calendar-container .calendar_default_container {
+  border: 1px solid var(--border);
+  overflow: auto;
+}
+
+/* Add these new styles for better scrolling experience */
+.calendar-content-wrapper {
+  height: 100%;
+  overflow: auto;
+  position: relative;
+}
+
+/* Make sure time cells are properly visible when scrolling */
+.calendar-container .calendar_default_scrollable {
+  overflow: auto;
+}
+
+/* Styles for the day and date in column headers */
+.calendar-container .day-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+}
+
+.calendar-container .day-name {
+  font-weight: 500;
+}
+
+.calendar-container .day-date {
+  font-size: 0.8rem;
+  opacity: 0.8;
+}
+
+/* Adjust header height to accommodate both day and date */
+.calendar-container .calendar_default_timeheader_cell_inner {
+  height: auto;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.calendar_default_colheader {
+  padding: 5px;
+}
+
+/* Important: Sets the height of the corner cell in the calendar grid */
+.calendar_default_corner {
+  height: 40px !important;
+}

@@ -1,0 +1,497 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// LAW FIRM
+// ─────────────────────────────────────────────────────────────────────────────
+
+model LawFirm {
+  lawFirmId   Int     @id @default(autoincrement())
+  name        String? // add whatever fields are needed for a law firm
+  address     String?
+  phoneNumber String?
+  email       String? @unique // Add email field with unique constraint
+
+  // If paralegals or staff can belong to multiple firms, you could model them
+  // with a pivot table. Lawyers, however, are restricted to exactly one firm.
+  lawyers Lawyer[]
+
+  // Many-to-many with Cases (new relation)
+  caseLawFirmRelations CaseLawFirmRelation[]
+
+  // Tracking creation and updates
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relation to Organization
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id])
+
+  // Relation to invitations
+  invitations Invitation[]
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// LAWYER
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Lawyer {
+  lawyerId          Int    @id @default(autoincrement())
+  barNumber         String
+  licenseState      String
+  yearsOfExperience Int?
+
+  // Every lawyer must be part of a lawfirm
+  lawFirmId Int
+  lawFirm   LawFirm @relation(fields: [lawFirmId], references: [lawFirmId])
+
+  // Relation to Cases
+  caseLawyerRelations CaseLawyerRelation[]
+
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id])
+  // Tracking creation and updates
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relation to calendar events
+  calendarEvents CalendarEvent[]
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CLIENT
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Client {
+  clientId   Int     @id @default(autoincrement())
+  name       String
+  email      String  @unique
+  isVerified Boolean @default(false)
+  userId     String? @unique
+  user       User?   @relation(fields: [userId], references: [id])
+
+  // Relation to Cases (many-to-many via pivot)
+  caseClientRelations CaseClientRelation[]
+
+  // Tracking creation and updates
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CASE
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Case {
+  caseId             Int    @id @default(autoincrement())
+  caseTitle          String
+  caseType           String
+  casePriority       String
+  caseCreatedById    String
+  caseCreatedBy      User   @relation("CaseCreator", fields: [caseCreatedById], references: [id])
+  caseIntakeFormData Json?
+  caseContacts       Json[]
+  caseCustomFields   Json?
+
+  // Many-to-many with Law Firms (new relation)
+  caseLawFirmRelations CaseLawFirmRelation[]
+
+  // Many-to-many with Clients
+  caseClientRelations CaseClientRelation[]
+  // Many-to-many (or pivot) with Lawyers
+  caseLawyerRelations CaseLawyerRelation[]
+
+  // One-to-one or one-to-many timeline (diagram shows a single timeline per case)
+  timeline  Timeline?
+  documents Document[]
+  tasks     Task[]
+  notes     Note[]
+
+  // Tracking creation and updates
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([caseCreatedById])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PIVOT TABLE: CASE <-> CLIENT
+// ─────────────────────────────────────────────────────────────────────────────
+
+model CaseClientRelation {
+  caseId   Int
+  clientId Int
+
+  case   Case   @relation(fields: [caseId], references: [caseId])
+  client Client @relation(fields: [clientId], references: [clientId])
+
+  // composite primary key
+  @@id([caseId, clientId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PIVOT TABLE: CASE <-> LAWYER
+// ─────────────────────────────────────────────────────────────────────────────
+
+model CaseLawyerRelation {
+  caseId   Int
+  lawyerId Int
+
+  case   Case   @relation(fields: [caseId], references: [caseId])
+  lawyer Lawyer @relation(fields: [lawyerId], references: [lawyerId])
+
+  // composite primary key
+  @@id([caseId, lawyerId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// PIVOT TABLE: CASE <-> LAW FIRM
+// ─────────────────────────────────────────────────────────────────────────────
+
+model CaseLawFirmRelation {
+  caseId    Int
+  lawFirmId Int
+
+  case    Case    @relation(fields: [caseId], references: [caseId])
+  lawFirm LawFirm @relation(fields: [lawFirmId], references: [lawFirmId])
+
+  // composite primary key
+  @@id([caseId, lawFirmId])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// DOCUMENTS
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Document {
+  documentId        Int     @id @default(autoincrement())
+  documentType      String
+  documentDesc      String?
+  documentLink      String // S3 URL
+  documentIsSigned  Boolean @default(false)
+  documentSize      Int?
+  documentExtension String?
+  documentMetadata  Json? // Added for storing document analysis results
+  isCorrespondence  Boolean @default(false) // Added to indicate if document is correspondence
+
+  // Relationship to the case
+  caseId Int
+  case   Case @relation(fields: [caseId], references: [caseId])
+
+  // Tracking creation and updates
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TIMELINE (One timeline per Case in the diagram)
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Timeline {
+  timelineId    Int            @id @default(autoincrement())
+  caseId        Int            @unique
+  case          Case           @relation(fields: [caseId], references: [caseId])
+  timelineItems TimelineItem[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TIMELINE ITEMS
+// ─────────────────────────────────────────────────────────────────────────────
+
+model TimelineItem {
+  timelineItemId     Int       @id @default(autoincrement())
+  timelineItemStatus String // "completed", "current", "upcoming"
+  timelineItemNumber Int // For ordering stages
+  stageName          String
+  completedDate      DateTime?
+  stageDescription   String?
+
+  // Relationship back to timeline
+  timelineId Int
+  timeline   Timeline @relation(fields: [timelineId], references: [timelineId])
+
+  // Tracking creation and updates
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  Note      Note[]
+  Task      Task[]
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// NOTES
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Note {
+  noteId   Int    @id @default(autoincrement())
+  noteText String
+
+  // Relationship to Case (optional) and to TimelineItem (optional)
+  caseId         Int?
+  timelineItemId Int?
+
+  case         Case?         @relation(fields: [caseId], references: [caseId])
+  timelineItem TimelineItem? @relation(fields: [timelineItemId], references: [timelineItemId])
+
+  // Tracking creation and updates
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TASKS
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Task {
+  taskId       Int       @id @default(autoincrement())
+  taskName     String
+  taskDesc     String?
+  taskDueDate  DateTime?
+  taskAssignee String? // could store an ID of a user/staff if desired
+  taskPriority String?
+  taskStatus   String?
+  taskOrder    Int? // For ordering subtasks
+  notes        String? // Added field for storing task notes
+
+  // Parent-child relationship
+  parentTaskId Int?
+  parentTask   Task?  @relation("TaskToSubtasks", fields: [parentTaskId], references: [taskId], onDelete: Cascade)
+  subtasks     Task[] @relation("TaskToSubtasks")
+
+  caseId         Int?
+  timelineItemId Int?
+
+  // Creator relationship
+  creatorId String?
+  creator   User?   @relation("TaskCreator", fields: [creatorId], references: [id])
+
+  case         Case?         @relation(fields: [caseId], references: [caseId])
+  timelineItem TimelineItem? @relation(fields: [timelineItemId], references: [timelineItemId])
+
+  // New relation to CalendarEvent
+  calendarEvents CalendarEvent[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model User {
+  id               String            @id @default(cuid())
+  name             String?
+  email            String?           @unique
+  emailVerified    Boolean           @default(false)
+  image            String?
+  designation      String
+  storageTier      String            @default("FREE") // FREE, PREMIUM, BUSINESS
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  Lawyer           Lawyer?
+  Client           Client?
+  sessions         Session[]
+  accounts         Account[]
+  createdCases     Case[]            @relation("CaseCreator")
+  invitations      Invitation[]
+  calendarEvents   CalendarEvent[]
+  Task             Task[]            @relation("TaskCreator")
+  CalendarSettings CalendarSettings?
+
+  @@map("user")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String
+  createdAt DateTime
+  updatedAt DateTime
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  activeOrganizationId String?
+
+  @@unique([token])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime
+  updatedAt             DateTime
+
+  @@map("account")
+}
+
+model Verification {
+  id         String    @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime?
+  updatedAt  DateTime?
+
+  @@map("verification")
+}
+
+model IntakeFormTemplate {
+  templateId  Int      @id @default(autoincrement())
+  name        String
+  description String?
+  fields      Json
+  category    String
+  isDefault   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Organization {
+  id          String       @id @default(cuid())
+  name        String
+  slug        String?
+  logo        String?
+  createdAt   DateTime
+  metadata    String?
+  invitations Invitation[]
+  lawFirms    LawFirm[] // One organization can have many law firms
+
+  @@unique([slug])
+  @@map("organization")
+}
+
+model Invitation {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  email          String
+  role           String?
+  status         String
+  expiresAt      DateTime
+  inviterId      String
+  user           User         @relation(fields: [inviterId], references: [id], onDelete: Cascade)
+
+  // New field to store the law firm name that will be created when accepting invitation
+  lawFirmName    String?
+  lawFirmAddress String?
+  lawFirmPhone   String?
+  lawFirmEmail   String?
+
+  // Optional relation to the created law firm (will be set when invitation is accepted)
+  lawFirmId Int?
+  lawFirm   LawFirm? @relation(fields: [lawFirmId], references: [lawFirmId])
+
+  @@map("invitation")
+}
+
+model Permission {
+  id              String           @id @default(cuid())
+  resource        String
+  action          String
+  description     String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  rolePermissions RolePermission[]
+
+  @@unique([resource, action])
+}
+
+model Role {
+  id              String           @id @default(cuid())
+  name            String           @unique
+  description     String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  rolePermissions RolePermission[]
+}
+
+model RolePermission {
+  id           String     @id @default(cuid())
+  roleId       String
+  permissionId String
+  createdAt    DateTime   @default(now())
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permissionId])
+}
+
+model CalendarEvent {
+  id            String   @id @default(uuid())
+  title         String
+  description   String?
+  start         DateTime
+  end           DateTime
+  color         String   @default("#3174ad")
+  eventType     String   @default("meeting")
+  visibleToTeam Boolean  @default(false)
+  blocking      Boolean  @default(false) // Whether this event blocks time for bookings
+
+  // User relationship
+  userId String
+  user   User   @relation(fields: [userId], references: [id])
+
+  // Lawyer relationship
+  lawyerId Int
+  lawyer   Lawyer @relation(fields: [lawyerId], references: [lawyerId])
+
+  // Task relationship (new)
+  taskId Int?
+  task   Task? @relation(fields: [taskId], references: [taskId], onDelete: Cascade)
+
+  // Booking information
+  externalUserId    String? // ID of an external user who booked this event
+  externalUserName  String? // Name of the external user
+  externalUserEmail String? // Email of the external user
+  bookingNotes      String? // Notes provided during booking
+}
+
+// Add CalendarSettings model for saving user availability and booking preferences
+model CalendarSettings {
+  id     String @id @default(uuid())
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id])
+
+  // Availability settings
+  weekdayAvailability Json // Stores the availability for each day of the week
+  bufferTime          Int  @default(15) // Buffer time between meetings in minutes
+  minimumNotice       Int  @default(1) // Minimum notice period in hours
+  meetingDurations    Json @default("[15, 30, 45, 60]") // Available meeting durations in minutes
+  defaultDuration     Int  @default(30) // Default meeting duration in minutes
+
+  // Sharing settings
+  bookingLinkId      String  @unique @default(uuid()) // Unique ID for sharing link
+  shareEnabled       Boolean @default(false)
+  meetingName        String  @default("Meeting with me")
+  meetingDescription String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// Model to store storage tier information
+model StorageTier {
+  id          String   @id @default(uuid())
+  name        String   @unique // FREE, PREMIUM, BUSINESS
+  description String?
+  limitGB     Float // Storage limit in GB
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}

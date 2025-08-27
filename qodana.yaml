@@ -1,0 +1,16 @@
+version: "1.0"
+
+linter: jetbrains/qodana-js
+
+include:
+  - src/**/*.ts
+  - src/**/*.tsx
+  - src/**/*.js
+
+exclude:
+  - node_modules/**
+  - dist/**
+  - test/**
+  - coverage/**
+  
+failThreshold: 10  # Fail if more than 10 issues are found

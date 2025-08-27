@@ -1,0 +1,59 @@
+name: 👷🏾‍♂️ Deploy to App AWS EC2
+
+on:
+  # pull_request:
+  #   types: [closed]
+  #   branches:
+  #     - main
+  push:
+    branches:
+      - main 
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    permissions:
+      id-token: write # ✅ Required for OIDC authentication
+      contents: read
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v2
+        with:
+          role-to-assume: arn:aws:iam::772162467973:role/GitHubActionsRole
+          aws-region: us-east-2
+
+      - name: Upload Deployment Script to EC2
+        uses: appleboy/scp-action@master
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ubuntu # Change if needed
+          key: ${{ secrets.EC2_SSH_KEY }}
+          source: "scripts/app-deploy.sh" # Ensure this path matches your repo structure
+          target: "/home/ubuntu/cloverq-app/" # Ensure this matches EC2's path
+          overwrite: true # Destination on EC2
+
+      - name: Deploy app on EC2
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ubuntu # Change if needed
+          key: ${{ secrets.EC2_SSH_KEY }}
+          script: |
+            cd /home/ubuntu/cloverq-app/scripts/
+
+            # Ensure the script exists before executing
+            if [ -f "app-deploy.sh" ]; then
+              echo "✅ Script found! Making it executable..."
+              chmod +x app-deploy.sh
+              echo "🚀 Running deployment script..."
+              ./app-deploy.sh
+              echo "✅ Deployment Successful! 🎉🎉🎉"
+            else
+              echo "❌ ERROR: app-deploy.sh is missing! Deployment failed."
+              exit 1
+            fi

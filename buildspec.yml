@@ -1,0 +1,67 @@
+version: 0.2
+
+cache:
+  paths:
+    - '/root/.npm'  # Cache global npm dependencies
+    - 'frontend/node_modules'  # Cache project dependencies
+    - 'frontend/.next/cache'  # Cache Next.js build cache
+
+phases:
+  install:
+    runtime-versions:
+      nodejs: 18
+    commands:
+      - echo "Installing dependencies..."
+      - cd frontend
+      - npm ci  # Uses package-lock.json for faster installs
+
+  build:
+    commands:
+      - echo "Building Next.js app..."
+      - npm run build
+
+post_build:
+  commands:
+    - echo "Deploying to EC2 instance..."
+    - ssh -o StrictHostKeyChecking=no ubuntu@$EC2_HOST << 'EOF'
+        cd /home/ubuntu/app/app-repo/frontend
+
+        echo "Pulling latest code from GitHub..."
+        git pull origin main
+
+        echo "Syncing cached dependencies..."
+        mkdir -p node_modules .next/cache
+        rsync -avz /root/.npm /home/ubuntu/.npm || true
+        rsync -avz frontend/node_modules/ node_modules/ || true
+        rsync -avz frontend/.next/cache/ .next/cache/ || true
+
+        echo "Installing dependencies..."
+        if [ -f package-lock.json ]; then 
+          npm ci
+        else 
+          npm install
+        fi
+
+        echo "Checking if PM2 is installed..."
+        if ! command -v pm2 &> /dev/null; then 
+          echo "PM2 not found. Installing..."
+          npm install -g pm2
+          pm2 startup
+        fi
+
+        echo "Building frontend..."
+        npm run build
+
+        echo "Restarting PM2 service..."
+        pm2 restart nextjs || pm2 start npm --name nextjs -- run start --cwd /home/ubuntu/app/app-repo/frontend
+        pm2 save
+
+        echo "Restarting Nginx..."
+        sudo systemctl restart nginx
+
+        echo "Deployment completed successfully!"
+      EOF  # Ensure EOF is properly aligned without indentation issues
+
+artifacts:
+  files:
+    - "**/*"

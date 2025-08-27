@@ -1,0 +1,43 @@
+name: Qodana
+
+on:
+  # workflow_dispatch:
+  pull_request:
+  # push:
+    branches:
+      - non-existent
+      # - main
+      # - 'releases/*'
+      # - dev
+
+jobs:
+  qodana:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: write
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v3
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}  # Ensures correct PR commit is analyzed
+          fetch-depth: 0  # Full history required for pull request analysis
+
+      - name: Cache Qodana results
+        uses: actions/cache@v3
+        with:
+          path: ~/.qodana/cache
+          key: qodana-${{ runner.os }}-${{ github.ref }}-${{ github.sha }}
+          restore-keys: |
+            qodana-${{ runner.os }}-${{ github.ref }}-
+            qodana-${{ runner.os }}-
+
+      - name: Run Qodana Analysis
+        uses: JetBrains/qodana-action@v2024.3
+        with:
+          args: --apply-fixes
+          push-fixes: pull-request
+        env:
+          QODANA_TOKEN: ${{ secrets.QODANA_TOKEN }}
